@@ -544,6 +544,53 @@ export interface DashboardStats {
   paidFinesTotal: number;
 }
 
+// --- Reservations (LIBRARY_CIRCULATION-D60) -----------------------------------------------
+
+export type ReservationStatus = 'waiting' | 'ready' | 'fulfilled' | 'cancelled' | 'expired';
+
+export interface Reservation {
+  id: string;
+  bookId: string;
+  title: string;
+  author: string | null;
+  status: ReservationStatus;
+  createdAt: string;
+  /** Place in the queue (1 = next); null unless waiting. */
+  position: number | null;
+  /** Readers waiting ahead (position - 1); null unless waiting. */
+  peopleAhead: number | null;
+  /** When a copy is expected back for this place, when that can be said. */
+  expectedReturn: { date: string; overdue: boolean } | null;
+  /** For a ready reservation: the copy set aside and until when. */
+  copyCode: string | null;
+  holdExpiresAt: string | null;
+  closedAt: string | null;
+  /** Staff views only. */
+  readerName?: string | null;
+  readerCode?: string;
+  studentId?: string;
+}
+
+export type ReserveBlock = 'no_copies' | 'available_now' | 'already_reserved' | 'limit_reached';
+
+export interface BookReservationStatus {
+  bookId: string;
+  totalCopies: number;
+  availableCopies: number;
+  waitingCount: number;
+  canReserve: boolean;
+  blockReason: ReserveBlock | null;
+  mine: Reservation | null;
+  policy: { holdDays: number; maxPerReader: number };
+}
+
+export interface ReservationPolicy {
+  holdDays: number;
+  maxPerReader: number;
+}
+
+export type ReservationListFilter = 'open' | 'all' | ReservationStatus;
+
 const BASE = '/api/library-circulation';
 
 export const libraryCirculationApi = {
@@ -678,6 +725,15 @@ export const libraryCirculationApi = {
     apiClient.post<MessageSendResult>(`${BASE}/messages/send`, dto).then((r) => r.data),
 
   // Settings
+  // Reservations
+  listMyReservations: () => apiClient.get<Reservation[]>(`${BASE}/reservations/mine`).then((r) => r.data),
+  cancelMyReservation: (id: string) => apiClient.post<Reservation>(`${BASE}/reservations/mine/${id}/cancel`).then((r) => r.data),
+  listReservations: (params: { status?: ReservationListFilter; search?: string }) => apiClient.get<Reservation[]>(`${BASE}/reservations`, { params }).then((r) => r.data),
+  reserveForReader: (studentId: string, bookId: string) => apiClient.post<Reservation>(`${BASE}/reservations/for-reader`, { studentId, bookId }).then((r) => r.data),
+  cancelReservation: (id: string) => apiClient.post<Reservation>(`${BASE}/reservations/${id}/cancel`).then((r) => r.data),
+  getReservationPolicy: () => apiClient.get<ReservationPolicy>(`${BASE}/settings/reservation-policy`).then((r) => r.data),
+  updateReservationPolicy: (dto: ReservationPolicy) => apiClient.put<ReservationPolicy>(`${BASE}/settings/reservation-policy`, dto).then((r) => r.data),
+
   getLoanPolicy: () => apiClient.get<LoanPolicy>(`${BASE}/settings/loan-policy`).then((r) => r.data),
   getReaderCardSettings: () => apiClient.get<{ headerText: string }>(`${BASE}/settings/reader-card`).then((r) => r.data),
   updateReaderCardSettings: (dto: { headerText: string }) => apiClient.put<{ headerText: string }>(`${BASE}/settings/reader-card`, dto).then((r) => r.data),

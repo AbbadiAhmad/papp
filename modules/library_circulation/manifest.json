@@ -1,7 +1,7 @@
 {
   "key": "library_circulation",
   "name": "Library Circulation & Finance",
-  "version": "1.5.14",
+  "version": "1.6.0",
   "compatibleAppVersion": ">=0.1.0 <1.0.0",
   "dependsOn": ["library_catalog"],
   "description": "Students, staff-performed borrow/return, fines, and the finance side (transactions/payments/receipts) built on top of library_catalog's books/copies (D44). Requirements captured in docs/LIBRARY_MODULE_REQUIREMENTS.md.",
@@ -37,7 +37,9 @@
     { "code": "library_circulation.finance.view", "category": "library_circulation", "descriptionKey": "library_circulation.perm.finance.view" },
     { "code": "library_circulation.finance.record_payment", "category": "library_circulation", "descriptionKey": "library_circulation.perm.finance.record_payment" },
     { "code": "library_circulation.settings.update", "category": "library_circulation", "descriptionKey": "library_circulation.perm.settings.update" },
-    { "code": "library_circulation.dashboard.view", "category": "library_circulation", "descriptionKey": "library_circulation.perm.dashboard.view" }
+    { "code": "library_circulation.dashboard.view", "category": "library_circulation", "descriptionKey": "library_circulation.perm.dashboard.view" },
+    { "code": "library_circulation.reservations.own", "category": "library_circulation", "descriptionKey": "library_circulation.perm.reservations.own" },
+    { "code": "library_circulation.reservations.manage", "category": "library_circulation", "descriptionKey": "library_circulation.perm.reservations.manage" }
   ],
 
   "defaultRolePermissions": {
@@ -63,7 +65,8 @@
       "library_circulation.finance.view",
       "library_circulation.finance.record_payment",
       "library_circulation.settings.update",
-      "library_circulation.dashboard.view"
+      "library_circulation.dashboard.view",
+      "library_circulation.reservations.manage"
     ],
     "library_assistant": [
       "library_circulation.students.view",
@@ -80,7 +83,8 @@
       "library_circulation.return",
       "library_circulation.extend",
       "library_circulation.fines.view",
-      "library_circulation.dashboard.view"
+      "library_circulation.dashboard.view",
+      "library_circulation.reservations.manage"
     ],
     "finance": [
       "library_circulation.fines.view",
@@ -88,13 +92,20 @@
       "library_circulation.finance.record_payment",
       "library_circulation.dashboard.view"
     ],
-    "reader": []
+    "reader": ["library_circulation.reservations.own"]
   },
 
   "roleAccessPolicy": "grantable",
   "roleAccessLocked": {},
 
   "settings": [
+    {
+      "key": "library_circulation.reservation_policy",
+      "type": "json",
+      "default": { "holdDays": 3, "maxPerReader": 3 },
+      "labelKey": "library_circulation.settings.reservation_policy_label",
+      "requiredPermission": "library_circulation.settings.update"
+    },
     {
       "key": "library_circulation.message_templates",
       "type": "json",
@@ -208,6 +219,24 @@
       "order": 8,
       "route": "/library-circulation/settings",
       "requiredPermission": "library_circulation.settings.update"
+    },
+    {
+      "id": "library_circulation.reservations",
+      "labelKey": "library_circulation.menu.reservations",
+      "icon": "Event",
+      "parentId": "library_circulation.root",
+      "order": 9,
+      "route": "/library-circulation/reservations",
+      "requiredPermission": "library_circulation.reservations.manage"
+    },
+    {
+      "id": "library_circulation.my_reservations",
+      "labelKey": "library_circulation.menu.my_reservations",
+      "icon": "Event",
+      "parentId": "library_circulation.root",
+      "order": 10,
+      "route": "/library-circulation/my-reservations",
+      "requiredPermission": "library_circulation.reservations.own"
     }
   ],
 
@@ -283,6 +312,18 @@
       "access": "authenticated",
       "requiredPermission": "library_circulation.settings.update",
       "component": "frontend/pages/SettingsPage.tsx"
+    },
+    {
+      "pattern": "/library-circulation/reservations",
+      "access": "authenticated",
+      "requiredPermission": "library_circulation.reservations.manage",
+      "component": "frontend/pages/ReservationsPage.tsx"
+    },
+    {
+      "pattern": "/library-circulation/my-reservations",
+      "access": "authenticated",
+      "requiredPermission": "library_circulation.reservations.own",
+      "component": "frontend/pages/MyReservationsPage.tsx"
     }
   ],
 

@@ -17,6 +17,7 @@ exports.CirculationService = void 0;
 const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
 const notifications_sender_1 = require("./notifications-sender");
+const reservations_service_1 = require("./reservations.service");
 const settings_service_1 = require("./settings.service");
 const ACTIVE_BORROWING_STATUSES = ['active', 'overdue'];
 /**
@@ -31,12 +32,14 @@ const ACTIVE_BORROWING_STATUSES = ['active', 'overdue'];
 let CirculationService = CirculationService_1 = class CirculationService {
     settings;
     notifications;
+    reservations;
     logger = new common_1.Logger(CirculationService_1.name);
     // The library catalog's staff-only internal notes (LIBRARY_CATALOG-D35) must never ride along in this module's responses.
     prisma = new client_1.PrismaClient({ omit: { libraryCatalogBook: { internalNote: true }, libraryCatalogBookCopy: { internalNote: true } } });
-    constructor(settings, notifications) {
+    constructor(settings, notifications, reservations) {
         this.settings = settings;
         this.notifications = notifications;
+        this.reservations = reservations;
     }
     async onModuleInit() {
         await this.prisma.$connect();
@@ -109,14 +112,20 @@ let CirculationService = CirculationService_1 = class CirculationService {
         };
     }
     async scanBookCopy(qrCode) {
-        const copy = await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } });
+        let copy = await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } });
         if (!copy)
             return { type: 'not_found', code: qrCode };
+        // A hold that ran out is released first, so the scan never shows a stale "held for ...".
+        if (this.reservations && copy.status === 'reserved') {
+            await this.reservations.releaseExpired(copy.bookId);
+            copy = (await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } })) ?? copy;
+        }
         const book = await this.prisma.libraryCatalogBook.findUnique({ where: { id: copy.bookId } });
         const activeBorrowing = await this.prisma.libraryBorrowing.findFirst({
             where: { bookCopyId: copy.id, status: { in: [...ACTIVE_BORROWING_STATUSES] } },
         });
-        return { type: 'book_copy', copy, book, activeBorrowing };
+        const hold = this.reservations && copy.status === 'reserved' ? await this.reservations.holdOfCopy(copy.id) : null;
+        return { type: 'book_copy', copy, book, activeBorrowing, hold };
     }
     /** §7's minimum-steps borrow flow, wrapped in one transaction (§31). */
     async borrow(studentId, bookCopyId, borrowedBy, expectedReturnDate, comments) {
@@ -134,8 +143,18 @@ let CirculationService = CirculationService_1 = class CirculationService {
         if (stillReader === 0) {
             throw new common_1.ConflictException('This account no longer has the reader role and cannot borrow new books.');
         }
-        if (copy.status !== 'available') {
-            throw new common_1.ConflictException(`This copy is currently "${copy.status}" and cannot be borrowed (§22).`);
+        // A copy held for a reader can only be borrowed by that reader; a reader in the queue who takes a free copy uses up their reservation.
+        let reservationId = null;
+        let copyStatus = copy.status;
+        let releaseCopyId = null;
+        if (this.reservations) {
+            const prepared = await this.reservations.prepareBorrow(copy.bookId, bookCopyId, studentId);
+            reservationId = prepared.reservationId;
+            copyStatus = prepared.copyStatus;
+            releaseCopyId = prepared.releaseCopyId;
+        }
+        if (copyStatus !== 'available' && !(copyStatus === 'reserved' && reservationId)) {
+            throw new common_1.ConflictException(`This copy is currently "${copyStatus}" and cannot be borrowed (§22).`);
         }
         const activeCount = await this.prisma.libraryBorrowing.count({
             where: { studentId, status: { in: [...ACTIVE_BORROWING_STATUSES] } },
@@ -153,8 +172,18 @@ let CirculationService = CirculationService_1 = class CirculationService {
                 data: { bookCopyId, studentId, dueAt, borrowedBy, status: 'active', comments },
             });
             await tx.libraryCatalogBookCopy.update({ where: { id: bookCopyId }, data: { status: 'borrowed' } });
+            if (reservationId && this.reservations)
+                await this.reservations.fulfilInTransaction(tx, reservationId, created.id, borrowedBy);
             return created;
         });
+        if (reservationId && this.reservations) {
+            try {
+                await this.reservations.afterBorrow(copy.bookId, releaseCopyId);
+            }
+            catch (error) {
+                this.logger.error('Could not pass on a released hold after a borrow — the borrow itself succeeded.', error);
+            }
+        }
         const book = await this.prisma.libraryCatalogBook.findUnique({ where: { id: copy.bookId } });
         await this.notifyStudent(student.userId, 'library_circulation.borrow', 'إعارة كتاب', `تمت إعارة القصة "${book?.title ?? ''}" بنجاح.`);
         return borrowing;
@@ -205,6 +234,15 @@ let CirculationService = CirculationService_1 = class CirculationService {
             await tx.libraryCatalogBookCopy.update({ where: { id: borrowing.bookCopyId }, data: { status: copyStatus } });
             return result;
         });
+        // A copy that came back on the shelf goes to the first reader in the book's queue, if there is one.
+        if (this.reservations && copyStatus === client_1.LibraryCatalogBookCopyStatus.available) {
+            try {
+                await this.reservations.afterReturn(borrowing.bookCopyId);
+            }
+            catch (error) {
+                this.logger.error('Could not pass the returned copy to the reservation queue — the return itself succeeded.', error);
+            }
+        }
         const student = await this.prisma.libraryStudent.findUnique({ where: { id: borrowing.studentId } });
         if (student) {
             let body = 'تم إرجاع القصة.';
@@ -521,5 +559,6 @@ exports.CirculationService = CirculationService;
 exports.CirculationService = CirculationService = CirculationService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(1, (0, common_1.Inject)(notifications_sender_1.NOTIFICATIONS_SENDER)),
-    __metadata("design:paramtypes", [settings_service_1.SettingsService, Object])
+    __param(2, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [settings_service_1.SettingsService, Object, reservations_service_1.ReservationsService])
 ], CirculationService);

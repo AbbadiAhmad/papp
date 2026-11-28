@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { UpdateLoanPolicyDto } from './dto/update-loan-policy.dto';
+import { UpdateReservationPolicyDto } from './dto/update-reservation-policy.dto';
 import { UpdateReaderCardDto } from './dto/update-reader-card.dto';
 
 export const READER_CARD_KEY = 'library_circulation.reader_card';
@@ -8,6 +9,15 @@ export const READER_CARD_KEY = 'library_circulation.reader_card';
 export interface ReaderCardSettings {
   headerText: string;
 }
+
+export const RESERVATION_POLICY_KEY = 'library_circulation.reservation_policy';
+export interface ReservationPolicy {
+  /** Days a returned copy is held for the first reader in the queue. */
+  holdDays: number;
+  /** Open (waiting or ready) reservations one reader may have at once. */
+  maxPerReader: number;
+}
+export const RESERVATION_POLICY_FALLBACK: ReservationPolicy = { holdDays: 3, maxPerReader: 3 };
 
 export const LOAN_POLICY_KEY = 'library_circulation.loan_policy';
 export const LOAN_POLICY_FALLBACK: LoanPolicy = { maxBooksPerStudent: 5, loanPeriodDays: 14, finePerDay: 1, fineUnit: 'day', maxFine: 0 };
@@ -76,6 +86,26 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       where: { key: LOAN_POLICY_KEY },
       update: { value: value as unknown as Prisma.InputJsonValue },
       create: { key: LOAN_POLICY_KEY, value: value as unknown as Prisma.InputJsonValue },
+    });
+    return value;
+  }
+
+  async getReservationPolicy(): Promise<ReservationPolicy> {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: RESERVATION_POLICY_KEY } });
+    const value = row?.value as Partial<ReservationPolicy> | undefined;
+    const positive = (n: unknown, fallback: number) => (Number.isInteger(n) && (n as number) >= 1 ? (n as number) : fallback);
+    return {
+      holdDays: positive(value?.holdDays, RESERVATION_POLICY_FALLBACK.holdDays),
+      maxPerReader: positive(value?.maxPerReader, RESERVATION_POLICY_FALLBACK.maxPerReader),
+    };
+  }
+
+  async updateReservationPolicy(dto: UpdateReservationPolicyDto): Promise<ReservationPolicy> {
+    const value: ReservationPolicy = { holdDays: dto.holdDays, maxPerReader: dto.maxPerReader };
+    await this.prisma.systemSetting.upsert({
+      where: { key: RESERVATION_POLICY_KEY },
+      update: { value: value as unknown as Prisma.InputJsonValue },
+      create: { key: RESERVATION_POLICY_KEY, value: value as unknown as Prisma.InputJsonValue },
     });
     return value;
   }

@@ -1,6 +1,7 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LibraryCatalogBookCopyStatus, PrismaClient } from '@prisma/client';
 import { NOTIFICATIONS_SENDER, NotificationsSender } from './notifications-sender';
+import { ReservationsService } from './reservations.service';
 import { SettingsService } from './settings.service';
 
 const ACTIVE_BORROWING_STATUSES = ['active', 'overdue'] as const;
@@ -18,7 +19,7 @@ export interface ScanNotFoundResult {
 export type ScanResult =
   | ScanNotFoundResult
   | { type: 'student'; student: Record<string, unknown>; activeBorrowingsCount: number }
-  | { type: 'book_copy'; copy: Record<string, unknown>; book: Record<string, unknown> | null; activeBorrowing: Record<string, unknown> | null };
+  | { type: 'book_copy'; copy: Record<string, unknown>; book: Record<string, unknown> | null; activeBorrowing: Record<string, unknown> | null; hold?: { readerName: string | null; readerCode: string; holdExpiresAt: Date | null } | null };
 
 /**
  * The scan/borrow/return flows (§6/§7/§9 — "the most important screen") plus
@@ -38,6 +39,8 @@ export class CirculationService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly settings: SettingsService,
     @Inject(NOTIFICATIONS_SENDER) private readonly notifications: NotificationsSender,
+    // Optional so the circulation flow keeps working (and stays unit-testable) without the reservation queue (LIBRARY_CIRCULATION-D60).
+    @Optional() private readonly reservations?: ReservationsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -116,13 +119,19 @@ export class CirculationService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async scanBookCopy(qrCode: string): Promise<ScanResult> {
-    const copy = await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } });
+    let copy = await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } });
     if (!copy) return { type: 'not_found', code: qrCode };
+    // A hold that ran out is released first, so the scan never shows a stale "held for ...".
+    if (this.reservations && copy.status === 'reserved') {
+      await this.reservations.releaseExpired(copy.bookId);
+      copy = (await this.prisma.libraryCatalogBookCopy.findUnique({ where: { qrCode } })) ?? copy;
+    }
     const book = await this.prisma.libraryCatalogBook.findUnique({ where: { id: copy.bookId } });
     const activeBorrowing = await this.prisma.libraryBorrowing.findFirst({
       where: { bookCopyId: copy.id, status: { in: [...ACTIVE_BORROWING_STATUSES] } },
     });
-    return { type: 'book_copy', copy, book, activeBorrowing };
+    const hold = this.reservations && copy.status === 'reserved' ? await this.reservations.holdOfCopy(copy.id) : null;
+    return { type: 'book_copy', copy, book, activeBorrowing, hold };
   }
 
   /** §7's minimum-steps borrow flow, wrapped in one transaction (§31). */
@@ -146,8 +155,18 @@ export class CirculationService implements OnModuleInit, OnModuleDestroy {
     if (stillReader === 0) {
       throw new ConflictException('This account no longer has the reader role and cannot borrow new books.');
     }
-    if (copy.status !== 'available') {
-      throw new ConflictException(`This copy is currently "${copy.status}" and cannot be borrowed (§22).`);
+    // A copy held for a reader can only be borrowed by that reader; a reader in the queue who takes a free copy uses up their reservation.
+    let reservationId: string | null = null;
+    let copyStatus: string = copy.status;
+    let releaseCopyId: string | null = null;
+    if (this.reservations) {
+      const prepared = await this.reservations.prepareBorrow(copy.bookId, bookCopyId, studentId);
+      reservationId = prepared.reservationId;
+      copyStatus = prepared.copyStatus;
+      releaseCopyId = prepared.releaseCopyId;
+    }
+    if (copyStatus !== 'available' && !(copyStatus === 'reserved' && reservationId)) {
+      throw new ConflictException(`This copy is currently "${copyStatus}" and cannot be borrowed (§22).`);
     }
 
     const activeCount = await this.prisma.libraryBorrowing.count({
@@ -170,8 +189,16 @@ export class CirculationService implements OnModuleInit, OnModuleDestroy {
         data: { bookCopyId, studentId, dueAt, borrowedBy, status: 'active', comments },
       });
       await tx.libraryCatalogBookCopy.update({ where: { id: bookCopyId }, data: { status: 'borrowed' } });
+      if (reservationId && this.reservations) await this.reservations.fulfilInTransaction(tx, reservationId, created.id, borrowedBy);
       return created;
     });
+    if (reservationId && this.reservations) {
+      try {
+        await this.reservations.afterBorrow(copy.bookId, releaseCopyId);
+      } catch (error) {
+        this.logger.error('Could not pass on a released hold after a borrow — the borrow itself succeeded.', error);
+      }
+    }
 
     const book = await this.prisma.libraryCatalogBook.findUnique({ where: { id: copy.bookId } });
     await this.notifyStudent(
@@ -238,6 +265,15 @@ export class CirculationService implements OnModuleInit, OnModuleDestroy {
       await tx.libraryCatalogBookCopy.update({ where: { id: borrowing.bookCopyId }, data: { status: copyStatus } });
       return result;
     });
+
+    // A copy that came back on the shelf goes to the first reader in the book's queue, if there is one.
+    if (this.reservations && copyStatus === LibraryCatalogBookCopyStatus.available) {
+      try {
+        await this.reservations.afterReturn(borrowing.bookCopyId);
+      } catch (error) {
+        this.logger.error('Could not pass the returned copy to the reservation queue — the return itself succeeded.', error);
+      }
+    }
 
     const student = await this.prisma.libraryStudent.findUnique({ where: { id: borrowing.studentId } });
     if (student) {

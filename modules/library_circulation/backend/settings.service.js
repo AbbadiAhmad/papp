@@ -7,11 +7,13 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 var SettingsService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SettingsService = exports.LOAN_POLICY_FALLBACK = exports.LOAN_POLICY_KEY = exports.READER_CARD_KEY = void 0;
+exports.SettingsService = exports.LOAN_POLICY_FALLBACK = exports.LOAN_POLICY_KEY = exports.RESERVATION_POLICY_FALLBACK = exports.RESERVATION_POLICY_KEY = exports.READER_CARD_KEY = void 0;
 exports.computeLateFine = computeLateFine;
 const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
 exports.READER_CARD_KEY = 'library_circulation.reader_card';
+exports.RESERVATION_POLICY_KEY = 'library_circulation.reservation_policy';
+exports.RESERVATION_POLICY_FALLBACK = { holdDays: 3, maxPerReader: 3 };
 exports.LOAN_POLICY_KEY = 'library_circulation.loan_policy';
 exports.LOAN_POLICY_FALLBACK = { maxBooksPerStudent: 5, loanPeriodDays: 14, finePerDay: 1, fineUnit: 'day', maxFine: 0 };
 /**
@@ -63,6 +65,24 @@ let SettingsService = SettingsService_1 = class SettingsService {
             where: { key: exports.LOAN_POLICY_KEY },
             update: { value: value },
             create: { key: exports.LOAN_POLICY_KEY, value: value },
+        });
+        return value;
+    }
+    async getReservationPolicy() {
+        const row = await this.prisma.systemSetting.findUnique({ where: { key: exports.RESERVATION_POLICY_KEY } });
+        const value = row?.value;
+        const positive = (n, fallback) => (Number.isInteger(n) && n >= 1 ? n : fallback);
+        return {
+            holdDays: positive(value?.holdDays, exports.RESERVATION_POLICY_FALLBACK.holdDays),
+            maxPerReader: positive(value?.maxPerReader, exports.RESERVATION_POLICY_FALLBACK.maxPerReader),
+        };
+    }
+    async updateReservationPolicy(dto) {
+        const value = { holdDays: dto.holdDays, maxPerReader: dto.maxPerReader };
+        await this.prisma.systemSetting.upsert({
+            where: { key: exports.RESERVATION_POLICY_KEY },
+            update: { value: value },
+            create: { key: exports.RESERVATION_POLICY_KEY, value: value },
         });
         return value;
     }
