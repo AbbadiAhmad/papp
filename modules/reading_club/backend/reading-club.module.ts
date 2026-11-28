@@ -24,6 +24,8 @@ import { MembershipsService } from './memberships.service';
 import { NOTIFICATIONS_SENDER } from './notifications-sender';
 import { PERMISSION_CHECKER } from './permission-checker';
 import { READER_IMPORT_EXTENSION, ReaderImportService } from './reader-import.service';
+import { PlansController } from './plans.controller';
+import { PlansService } from './plans.service';
 import { PresentsController } from './presents.controller';
 import { PresentsService } from './presents.service';
 import { StatisticsController } from './statistics.controller';
@@ -51,6 +53,7 @@ import { StageCompletionsService } from './stage-completions.service';
     DashboardController,
     EventSubscriptionsController,
     PresentsController,
+    PlansController,
     StatisticsController,
   ],
   providers: [
@@ -60,6 +63,7 @@ import { StageCompletionsService } from './stage-completions.service';
     StageCompletionsService,
     StageBookEntriesService,
     PresentsService,
+    PlansService,
     StatisticsService,
     ClubEventsService,
     ReaderImportService,

@@ -1,7 +1,7 @@
 {
   "key": "reading_club",
   "name": "Reading Club",
-  "version": "1.1.11",
+  "version": "1.2.0",
   "compatibleAppVersion": ">=0.1.0 <1.0.0",
   "dependsOn": ["library_circulation"],
   "description": "Reading groups made of ordered stages (books or pages), reader assignment/progress tracking, and stage-completion rewards — built on library_circulation's students/borrowing history.",
@@ -30,7 +30,9 @@
     { "code": "reading_club.episodes.manage", "category": "reading_club", "descriptionKey": "reading_club.perm.episodes.manage" },
     { "code": "reading_club.notifications.subscribe", "category": "reading_club", "descriptionKey": "reading_club.perm.notifications.subscribe" },
     { "code": "reading_club.presents.give", "category": "reading_club", "descriptionKey": "reading_club.perm.presents.give" },
-    { "code": "reading_club.presents.manage", "category": "reading_club", "descriptionKey": "reading_club.perm.presents.manage" }
+    { "code": "reading_club.presents.manage", "category": "reading_club", "descriptionKey": "reading_club.perm.presents.manage" },
+    { "code": "reading_club.plans.view", "category": "reading_club", "descriptionKey": "reading_club.perm.plans.view" },
+    { "code": "reading_club.plans.manage", "category": "reading_club", "descriptionKey": "reading_club.perm.plans.manage" }
   ],
 
   "defaultRolePermissions": {
@@ -49,7 +51,9 @@
       "reading_club.episodes.manage",
       "reading_club.notifications.subscribe",
       "reading_club.presents.give",
-      "reading_club.presents.manage"
+      "reading_club.presents.manage",
+      "reading_club.plans.view",
+      "reading_club.plans.manage"
     ],
     "library_assistant": [
       "reading_club.groups.view",
@@ -66,7 +70,9 @@
       "reading_club.episodes.manage",
       "reading_club.notifications.subscribe",
       "reading_club.presents.give",
-      "reading_club.presents.manage"
+      "reading_club.presents.manage",
+      "reading_club.plans.view",
+      "reading_club.plans.manage"
     ],
     "finance": ["reading_club.notifications.subscribe"],
     "reader": []
@@ -140,6 +146,15 @@
       "order": 3,
       "route": "/reading-club/episodes",
       "requiredPermission": "reading_club.groups.view"
+    },
+    {
+      "id": "reading_club.plans",
+      "labelKey": "reading_club.menu.plans",
+      "icon": "MenuBook",
+      "parentId": "reading_club.root",
+      "order": 6,
+      "route": "/reading-club/plans",
+      "requiredPermission": "reading_club.plans.view"
     }
   ],
 
@@ -185,6 +200,12 @@
       "access": "authenticated",
       "requiredPermission": "reading_club.groups.view",
       "component": "frontend/pages/EpisodesPage.tsx"
+    },
+    {
+      "pattern": "/reading-club/plans",
+      "access": "authenticated",
+      "requiredPermission": "reading_club.plans.view",
+      "component": "frontend/pages/PlansPage.tsx"
     }
   ],
 

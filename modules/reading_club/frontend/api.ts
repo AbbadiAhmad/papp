@@ -228,6 +228,75 @@ export interface DashboardStats {
   groups: DashboardGroupStats[];
 }
 
+// --- Season reading plans (READING_CLUB-D37) ---------------------------------------------
+
+export interface PlanBook {
+  id: string;
+  title: string;
+  author: string | null;
+  category: string | null;
+  readingLevel: string | null;
+  pageCount: number | null;
+  totalCopies: number;
+  availableCopies: number;
+}
+
+export interface GroupPlanItem {
+  id: string;
+  position: number;
+  addedAt: string;
+  /** How many readers currently hold this book in their own plan. */
+  readerCount: number;
+  book: PlanBook | null;
+}
+
+export interface GroupPlan {
+  group: { id: string; name: string; episodeId: string; episodeName: string; isCurrentEpisode: boolean };
+  readerPlanCount: number;
+  items: GroupPlanItem[];
+}
+
+export interface ReaderPlanItem {
+  id: string;
+  position: number;
+  /** `group` = copied from the group plan, `reader` = added for this reader only. */
+  source: 'group' | 'reader';
+  read: boolean;
+  isNext: boolean;
+  book: PlanBook | null;
+}
+
+export interface ReaderPlan {
+  membership: { groupId: string | null; groupName: string | null; episodeId: string } | null;
+  episode: { id: string; name: string; isCurrent: boolean } | null;
+  groupPlanSize: number;
+  plan: { id: string; groupId: string; detached: boolean; fromBeginning: boolean; startBookTitle: string | null; createdAt: string } | null;
+  items: ReaderPlanItem[];
+}
+
+export type DemandStatus = 'ok' | 'tight' | 'short';
+
+export interface PlanDemandRow {
+  bookId: string;
+  title: string;
+  author: string | null;
+  category: string | null;
+  readingLevel: string | null;
+  nextReaders: number;
+  nextReaderNames: string[];
+  soonReaders: number;
+  totalCopies: number;
+  availableCopies: number;
+  groups: string[];
+  status: DemandStatus;
+}
+
+export interface PlanDemand {
+  episode: { id: string; name: string; isCurrent: boolean } | null;
+  lookahead: number;
+  rows: PlanDemandRow[];
+}
+
 const BASE = '/api/reading-club';
 
 export type { StatsCount } from '../../../apps/web/src/shared/components/StatsBlocks';
@@ -393,6 +462,24 @@ export const readingClubApi = {
       .then((r) => r.data),
   removeBookEntry: (studentId: string, entryId: string) =>
     apiClient.delete<void>(`${BASE}/readers/${studentId}/book-entries/${entryId}`).then((r) => r.data),
+
+  // Season reading plans (READING_CLUB-D37)
+  searchPlanBooks: (search?: string) => apiClient.get<PlanBook[]>(`${BASE}/plan/books`, { params: search ? { search } : undefined }).then((r) => r.data),
+  getPlanDemand: (params: { episodeId?: string; lookahead?: number }) => apiClient.get<PlanDemand>(`${BASE}/plan/demand`, { params }).then((r) => r.data),
+  getGroupPlan: (groupId: string) => apiClient.get<GroupPlan>(`${BASE}/groups/${groupId}/plan`).then((r) => r.data),
+  addToGroupPlan: (groupId: string, dto: { bookId: string; position?: number }) =>
+    apiClient.post<{ item: GroupPlanItem; addedToReaders: number }>(`${BASE}/groups/${groupId}/plan`, dto).then((r) => r.data),
+  reorderGroupPlan: (groupId: string, itemIds: string[]) => apiClient.put<GroupPlan>(`${BASE}/groups/${groupId}/plan/order`, { itemIds }).then((r) => r.data),
+  removeFromGroupPlan: (groupId: string, itemId: string) =>
+    apiClient.delete<{ removedFromReaders: number }>(`${BASE}/groups/${groupId}/plan/items/${itemId}`).then((r) => r.data),
+  getReaderPlan: (studentId: string) => apiClient.get<ReaderPlan>(`${BASE}/readers/${studentId}/plan`).then((r) => r.data),
+  createReaderPlan: (studentId: string, startItemId?: string) =>
+    apiClient.post<{ id: string; copiedBooks: number }>(`${BASE}/readers/${studentId}/plan`, { startItemId }).then((r) => r.data),
+  deleteReaderPlan: (studentId: string) => apiClient.delete<void>(`${BASE}/readers/${studentId}/plan`).then((r) => r.data),
+  addToReaderPlan: (studentId: string, dto: { bookId: string; position?: number }) =>
+    apiClient.post(`${BASE}/readers/${studentId}/plan/items`, dto).then((r) => r.data),
+  reorderReaderPlan: (studentId: string, itemIds: string[]) => apiClient.put<ReaderPlan>(`${BASE}/readers/${studentId}/plan/order`, { itemIds }).then((r) => r.data),
+  removeFromReaderPlan: (studentId: string, itemId: string) => apiClient.delete<void>(`${BASE}/readers/${studentId}/plan/items/${itemId}`).then((r) => r.data),
 
   // Statistics
   getStatistics: (query: StatisticsQuery) => apiClient.get<ClubStatistics>(`${BASE}/statistics`, { params: query }).then((r) => r.data),

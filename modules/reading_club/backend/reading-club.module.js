@@ -33,6 +33,8 @@ const memberships_service_1 = require("./memberships.service");
 const notifications_sender_1 = require("./notifications-sender");
 const permission_checker_1 = require("./permission-checker");
 const reader_import_service_1 = require("./reader-import.service");
+const plans_controller_1 = require("./plans.controller");
+const plans_service_1 = require("./plans.service");
 const presents_controller_1 = require("./presents.controller");
 const presents_service_1 = require("./presents.service");
 const statistics_controller_1 = require("./statistics.controller");
@@ -63,6 +65,7 @@ exports.ReadingClubModule = ReadingClubModule = __decorate([
             dashboard_controller_1.DashboardController,
             event_subscriptions_controller_1.EventSubscriptionsController,
             presents_controller_1.PresentsController,
+            plans_controller_1.PlansController,
             statistics_controller_1.StatisticsController,
         ],
         providers: [
@@ -72,6 +75,7 @@ exports.ReadingClubModule = ReadingClubModule = __decorate([
             stage_completions_service_1.StageCompletionsService,
             stage_book_entries_service_1.StageBookEntriesService,
             presents_service_1.PresentsService,
+            plans_service_1.PlansService,
             statistics_service_1.StatisticsService,
             club_events_service_1.ClubEventsService,
             reader_import_service_1.ReaderImportService,

@@ -1188,3 +1188,49 @@ model ReadingClubEventSubscription {
   @@index([eventType])
   @@map("reading_club_event_subscriptions")
 }
+
+/// Master reading plan of a group: ordered recommended books (migration 007, READING_CLUB-D37).
+model ReadingClubGroupPlanItem {
+  id       String   @id @default(uuid()) @db.Uuid
+  groupId  String   @map("group_id") @db.Uuid
+  bookId   String   @map("book_id") @db.Uuid
+  position Int
+  addedBy  String?  @map("added_by") @db.Uuid
+  addedAt  DateTime @default(now()) @map("added_at")
+
+  @@unique([groupId, bookId])
+  @@index([groupId, position])
+  @@map("reading_club_group_plan_items")
+}
+
+/// One reader's copy of the group plan for a season; remembers where the reader started.
+model ReadingClubReaderPlan {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  episodeId     String   @map("episode_id") @db.Uuid
+  groupId       String   @map("group_id") @db.Uuid
+  startItemId   String?  @map("start_item_id") @db.Uuid
+  fromBeginning Boolean  @default(true) @map("from_beginning")
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([studentId, episodeId])
+  @@index([groupId])
+  @@map("reading_club_reader_plans")
+}
+
+/// A reader's own ordered book list; `masterItemId` set = copied from the master plan, NULL = added for this reader only.
+model ReadingClubReaderPlanItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  planId       String   @map("plan_id") @db.Uuid
+  bookId       String   @map("book_id") @db.Uuid
+  position     Int
+  masterItemId String?  @map("master_item_id") @db.Uuid
+  addedBy      String?  @map("added_by") @db.Uuid
+  addedAt      DateTime @default(now()) @map("added_at")
+
+  @@unique([planId, bookId])
+  @@index([planId, position])
+  @@index([masterItemId])
+  @@map("reading_club_reader_plan_items")
+}

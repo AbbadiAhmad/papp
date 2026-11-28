@@ -31,10 +31,11 @@ import { QueryStateGate } from '../../../../apps/web/src/shared/components/Query
 import { extractErrorMessage } from '../../../../apps/web/src/shared/api/httpClient';
 import { formatDateOnly } from '../../../../apps/web/src/shared/format';
 import { useGuardedQuery } from '../../../../apps/web/src/shared/hooks/useGuardedQuery';
-import { Can } from '../../../../apps/web/src/shared/permissions';
+import { Can, usePermission } from '../../../../apps/web/src/shared/permissions';
 import { readingClubApi } from '../api';
 import { AssignReaderDialog } from './AssignReaderDialog';
 import { ConfirmStageDialog } from './ConfirmStageDialog';
+import { ReaderPlanCard } from './ReaderPlanCard';
 import { StageBookEntriesCard } from './StageBookEntriesCard';
 import { Paginated } from '../../../../apps/web/src/shared/components/Paginated';
 
@@ -43,6 +44,7 @@ export function ReaderDetailPage() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { studentId } = useParams<{ studentId: string }>();
+  const canViewPlans = usePermission('reading_club.plans.view');
   const { status, data: reader, errorMessage, reload } = useGuardedQuery(() => readingClubApi.getReader(studentId!));
 
   const [snackbar, setSnackbar] = useState<string | null>(null);
@@ -260,6 +262,8 @@ export function ReaderDetailPage() {
             )}
 
             {reader.group && reader.stage ? <StageBookEntriesCard studentId={reader.studentId} /> : null}
+
+            {reader.group && canViewPlans ? <ReaderPlanCard studentId={reader.studentId} /> : null}
 
             <Paper>
               <Box sx={{ p: 2 }}>
