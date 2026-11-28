@@ -15,6 +15,8 @@ import { CirculationController } from './circulation.controller';
 import { CirculationService } from './circulation.service';
 import { DashboardController } from './dashboard.controller';
 import { FinesController } from './fines.controller';
+import { ReservationsController } from './reservations.controller';
+import { ReservationsService } from './reservations.service';
 import { FinesService } from './fines.service';
 import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
@@ -36,11 +38,13 @@ import { StudentsService } from './students.service';
  */
 @Module({
   imports: [NotificationsModule],
-  controllers: [StudentsController, CirculationController, FinesController, SettingsController, DashboardController, MessagesController, StatisticsController],
+  controllers: [
+    ReservationsController,StudentsController, CirculationController, FinesController, SettingsController, DashboardController, MessagesController, StatisticsController],
   providers: [
     StudentsService,
     StudentsExcelService,
     CirculationService,
+    ReservationsService,
     FinesService,
     SettingsService,
     MessagesService,

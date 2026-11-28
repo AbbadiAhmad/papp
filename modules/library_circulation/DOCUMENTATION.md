@@ -77,6 +77,42 @@ library_receipts(id, payment_id UNIQUE, receipt_number UNIQUE, issued_at)       
 - **Messages** (`/library-circulation/messages`, `messages.send` / `messages.templates`): compose to all / chosen readers / readers with unpaid fines / readers with overdue books (optional period), from a saved template or free text, in-app only or also by email. Placeholders: `{{name}} {{code}} {{class}} {{books}} {{fines_total}} {{days_late}}`. Templates in `system_settings` `library_circulation.message_templates`. Details: D54.
 - **Fines list** order: unpaid, partially paid, then the rest; newest first within each.
 
+## Reservations (1.6.0, LIBRARY_CIRCULATION-D60)
+
+A reader queues for a book whose copies are all out; a returned copy is held for the first reader.
+
+```
+library_reservations(id, book_id -> library_catalog_books, student_id -> library_students,
+                     status CHECK(waiting|ready|fulfilled|cancelled|expired), created_at, created_by,
+                     copy_id -> library_catalog_book_copies NULL, ready_at, hold_expires_at,
+                     closed_at, closed_by, borrowing_id -> library_borrowings NULL)
+-- partial UNIQUE index: one OPEN (waiting or ready) reservation per reader and book
+```
+
+- A reservation is for a **book (title)**, not a copy. Queue order is first come first served (`created_at`, then `id`).
+- A reader may reserve only when **no copy is on the shelf** (`status = 'available'`), has no open reservation for the book and is under `maxPerReader` open reservations. Otherwise the API refuses with a machine-readable `code` (`no_copies`, `available_now`, `already_reserved`, `limit_reached`).
+- **What the reader sees** (`backend/reservation-rules.ts`): first in line = the date the book is expected back (the earliest due date among the copies out; flagged late when that date has passed; no date when none can honestly be given); further back = their number and how many readers are ahead. The n-th waiting reader's expected date is the n-th earliest due date, but only the first reader is shown it.
+- **Hold**: when a copy comes back on the shelf (or a hold is released) and readers wait, `ReservationsService.allocate` sets the copy aside for the first waiting reader: reservation `ready`, copy status `reserved` (the catalog's existing status), `hold_expires_at = now + holdDays`, and the reader gets an in-app notification (Arabic text, like the other circulation notices). The copy is claimed with a conditional update, so two returns at once can never give one copy to two readers.
+- **Borrowing** (`CirculationService.borrow` via `ReservationsService.prepareBorrow`): a held copy can only be borrowed by the reader it is held for (409 `held_for_another_reader` otherwise); borrowing it marks the reservation `fulfilled` in the same transaction. A waiting reader who takes a free copy uses up their reservation. **Returning** a copy in good condition passes it to the queue; a damaged or lost return does not.
+- **Expiry is lazy** (there is no scheduler, D4): every queue read, borrow, return, scan of a held copy and reservation action first expires ready reservations past `hold_expires_at` (`status = 'expired'`, copy back on the shelf or on to the next reader). A hold that nobody looks at stays `reserved` in the catalog until someone does.
+- **Cancel**: a reader cancels their own (`mine/:id/cancel`, ownership checked); staff cancel any (the reader is notified). A held copy goes back to the shelf or to the next reader.
+- Settings (`library_circulation.reservation_policy`, edited on the Settings page, `settings.update`): `holdDays` (default 3) and `maxPerReader` (default 3).
+
+| Code | Gates |
+|---|---|
+| `library_circulation.reservations.own` | A reader reserves, lists and cancels THEIR OWN reservations and sees a book's reservation status (default: reader) |
+| `library_circulation.reservations.manage` | Staff list every reservation, see a book's queue, reserve for a reader, cancel any (default: admin, library_assistant) |
+
+Routes under `api/library-circulation/reservations`: `GET mine`, `GET book/:bookId/status`, `POST mine`, `POST mine/:id/cancel` (own); `GET /`, `GET book/:bookId/queue`, `POST for-reader`, `POST :id/cancel` (manage); policy at `GET/PUT settings/reservation-policy`. Pages: `/library-circulation/reservations` (staff), `/library-circulation/my-reservations` (reader). The reservation panel on the book page lives in `library_catalog` (`BookReservationPanel.tsx`, LIBRARY_CATALOG-D44) and talks to these endpoints through plain `apiClient` calls.
+
+### 008 — reservations
+
+Creates `library_reservations` and registers/grants the two permissions (reader gets `own`; admin and library_assistant get `manage`). Idempotent. Applied automatically when an admin installs or upgrades the module; by hand:
+
+1. `psql $DATABASE_URL -f modules/library_circulation/migrations/008_create_reservations.sql`
+2. `INSERT INTO module_migrations (module_key, filename, checksum) VALUES ('library_circulation', '008_create_reservations.sql', '27210616bb4623a2925a23a5d0364db5be0784880201b8a63957438677a0175d');`
+3. `npx prisma generate` from `apps/api/` for the `LibraryReservation` model. `down/008_create_reservations.sql` puts held copies back on the shelf, drops the table and the role grants.
+
 ## Known gotchas / deliberate v1 scope cuts (read before extending)
 
 - **`overdue` is a valid `library_borrowings.status` value but nothing proactively sets it** — no scheduler/cron infrastructure exists anywhere in this platform yet. Lateness is instead computed on demand at return time (`returnedAt - dueAt`) for the fine calculation, and now also live for the Borrowings status page's `overdueOnly` filter/`daysOverdue` column (LIBRARY_CIRCULATION-D34 — `status IN ('active','overdue') AND due_at < now()`, never a literal `status = 'overdue'` match). Don't add a cron job to "fix" this without raising it with the user first — it's a platform-wide gap, not this module's alone.

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { extractErrorMessage } from '../../../../apps/web/src/shared/api/httpClient';
 import { useGatedCall } from '../../../../apps/web/src/shared/permissions';
-import { libraryCirculationApi, type LoanPolicy } from '../api';
+import { libraryCirculationApi, type LoanPolicy, type ReservationPolicy } from '../api';
 
 /**
  * The module's one `settings` manifest entry (`library_circulation.loan_policy`)
@@ -22,6 +22,16 @@ export function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  // Reservation rules (LIBRARY_CIRCULATION-D60): how long a returned copy is held, and how many open reservations a reader may have.
+  const [reservation, setReservation] = useState<ReservationPolicy | null>(null);
+  const [savingReservation, setSavingReservation] = useState(false);
+
+  useEffect(() => {
+    libraryCirculationApi
+      .getReservationPolicy()
+      .then(setReservation)
+      .catch((err) => setError(extractErrorMessage(err)));
+  }, []);
 
   useEffect(() => {
     libraryCirculationApi
@@ -39,6 +49,21 @@ export function SettingsPage() {
 
   const handleUnitChange = (value: string) => {
     if (policy) setPolicy({ ...policy, fineUnit: value === 'week' ? 'week' : 'day' });
+  };
+
+  const handleSaveReservation = async () => {
+    if (!reservation) return;
+    setSavingReservation(true);
+    setError(null);
+    try {
+      const updated = await gated('library_circulation.settings.update', () => libraryCirculationApi.updateReservationPolicy(reservation));
+      setReservation(updated);
+      setSnackbar(t('core.settings.saved'));
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSavingReservation(false);
+    }
   };
 
   const handleSave = async () => {
@@ -118,6 +143,42 @@ export function SettingsPage() {
               />
               <Box>
                 <Button variant="contained" onClick={handleSave} disabled={saving}>
+                  {t('core.common.save')}
+                </Button>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {reservation ? (
+        <Card sx={{ mt: 3 }}>
+          <CardContent>
+            <Stack spacing={2}>
+              <Typography variant="h6" component="h3">
+                {t('library_circulation.settings.reservation_policy_label')}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {t('library_circulation.settings.reservation_policy_help')}
+              </Typography>
+              <TextField
+                label={t('library_circulation.settings.hold_days')}
+                type="number"
+                value={reservation.holdDays}
+                onChange={(e) => setReservation({ ...reservation, holdDays: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
+                helperText={t('library_circulation.settings.hold_days_help')}
+                slotProps={{ htmlInput: { min: 1, max: 60 } }}
+              />
+              <TextField
+                label={t('library_circulation.settings.max_reservations')}
+                type="number"
+                value={reservation.maxPerReader}
+                onChange={(e) => setReservation({ ...reservation, maxPerReader: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
+                helperText={t('library_circulation.settings.max_reservations_help')}
+                slotProps={{ htmlInput: { min: 1, max: 50 } }}
+              />
+              <Box>
+                <Button variant="contained" onClick={() => void handleSaveReservation()} disabled={savingReservation}>
                   {t('core.common.save')}
                 </Button>
               </Box>

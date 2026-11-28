@@ -46,6 +46,7 @@ import { BookCover, PageHero } from '../../../../apps/web/src/shared/ui/kit';
 import { BookFormDialog } from './BookFormDialog';
 import { PrintStickerDialog } from './PrintStickerDialog';
 import { BookFilesPanel } from './BookFilesPanel';
+import { BookReservationPanel } from './BookReservationPanel';
 import { Paginated } from '../../../../apps/web/src/shared/components/Paginated';
 import {
   libraryCatalogApi,
@@ -313,6 +314,8 @@ export function BookDetailPage() {
             />
 
             {error ? <Alert severity="error">{error}</Alert> : null}
+
+            {circulationInstalled ? <BookReservationPanel bookId={book.id} /> : null}
 
             <BookFilesPanel bookId={book.id} files={book.files} onChanged={reload} />
 

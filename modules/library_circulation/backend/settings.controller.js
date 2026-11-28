@@ -15,6 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SettingsController = void 0;
 const common_1 = require("@nestjs/common");
 const update_loan_policy_dto_1 = require("./dto/update-loan-policy.dto");
+const update_reservation_policy_dto_1 = require("./dto/update-reservation-policy.dto");
 const update_reader_card_dto_1 = require("./dto/update-reader-card.dto");
 const platform_1 = require("./platform");
 const settings_service_1 = require("./settings.service");
@@ -28,6 +29,12 @@ let SettingsController = class SettingsController {
     }
     async updateLoanPolicy(dto) {
         return this.settings.updateLoanPolicy(dto);
+    }
+    async getReservationPolicy() {
+        return this.settings.getReservationPolicy();
+    }
+    async updateReservationPolicy(dto) {
+        return this.settings.updateReservationPolicy(dto);
     }
     /** Text printed on reader ID cards — readable by whoever may print cards. */
     async getReaderCard() {
@@ -54,6 +61,22 @@ __decorate([
     __metadata("design:paramtypes", [update_loan_policy_dto_1.UpdateLoanPolicyDto]),
     __metadata("design:returntype", Promise)
 ], SettingsController.prototype, "updateLoanPolicy", null);
+__decorate([
+    (0, common_1.Get)('reservation-policy'),
+    (0, platform_1.RequirePermission)('library_circulation.settings.update'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], SettingsController.prototype, "getReservationPolicy", null);
+__decorate([
+    (0, common_1.Put)('reservation-policy'),
+    (0, platform_1.RequirePermission)('library_circulation.settings.update'),
+    (0, platform_1.Audit)({ category: 'library_circulation.settings', entityType: 'SystemSetting', action: 'update' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [update_reservation_policy_dto_1.UpdateReservationPolicyDto]),
+    __metadata("design:returntype", Promise)
+], SettingsController.prototype, "updateReservationPolicy", null);
 __decorate([
     (0, common_1.Get)('reader-card'),
     (0, platform_1.RequirePermission)('library_circulation.students.print_cards'),
