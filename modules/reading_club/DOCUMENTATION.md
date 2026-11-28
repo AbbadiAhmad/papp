@@ -64,6 +64,32 @@ reading_club_stage_book_entries(       -- per-stage "books read this stage" trac
 - **A reader's `currentStageId`/`groupId` can become `null` while their membership row still exists**, if the librarian deletes the group/stage they're actively assigned to (READING_CLUB-D16). `getReaderDetail`/`listReaders`/the dashboard all handle this without crashing — `group`/`stage`/`progress` come back `null`, `totalActiveReaders` still counts them, but they're not attributed to any group's per-group stats. The frontend shows a distinct "this reader's group was deleted" message (reading the membership's own `groupName` snapshot) rather than the generic "not assigned" message, so a librarian can tell the two cases apart and re-assign the reader.
 - **Per-stage book tracking** (`reading_club_stage_book_entries`, READING_CLUB-D13): every `library_borrowings` row returned inside the reader's current stage window (`returnedAt >= stageStartedAt` — the SAME window `computeStageProgress` uses) is auto-synced whenever a reader's detail is viewed (`MembershipsService.getReaderDetail` → `syncStageBookEntries`), for BOTH books-type and pages-type stages. Dedup is by `borrowing_id` existence regardless of status (a discarded auto-entry is never re-synced). The linked book's `page_count` is snapshotted onto the entry at sync time (READING_CLUB-D18). A librarian can also add a free-typed manual entry (`source='manual'`, no `borrowing_id`, optionally typing in a `page_count` too). Every entry — auto or manual — supports both a soft **discard** (`status='discarded'`, stays visible struck-through, excluded from counts AND from the pages-progress sum, optional reason) and a hard **delete** (gone entirely).
 
+## Season reading plans (1.2.0, READING_CLUB-D37)
+
+A librarian-curated, ordered list of recommended books per group for the season, copied into each reader's own plan, plus a view of which books the readers will need soon against the copies the library has. Staff only (readers do not see plans yet).
+
+```
+reading_club_group_plan_items(id, group_id -> groups ON DELETE CASCADE, book_id -> library_catalog_books ON DELETE CASCADE,
+                              position, added_by, added_at, UNIQUE(group_id, book_id))          -- the MASTER plan
+reading_club_reader_plans(id, student_id -> library_students, episode_id, group_id,             -- one per reader per season
+                          start_item_id -> group_plan_items ON DELETE SET NULL, from_beginning, created_by, created_at,
+                          UNIQUE(student_id, episode_id))
+reading_club_reader_plan_items(id, plan_id -> reader_plans ON DELETE CASCADE, book_id, position,
+                               master_item_id -> group_plan_items ON DELETE CASCADE NULL, added_by, added_at,
+                               UNIQUE(plan_id, book_id))      -- master_item_id NULL = added for this reader only
+```
+
+- `position` is 1-based, kept dense by `PlansService`, and deliberately not unique in the database (shifting a block by one would collide mid-statement).
+- **Copying**: a reader's plan is made from the reader's page (`POST /readers/:id/plan`) from any group-plan book: they get that book and everything after it, in master order. Starting at the first book sets `from_beginning`.
+- **Master add** (`POST /groups/:id/plan`, optional `position`): the book is also added to the plan of every reader still in the group whose start book is before it (or who started at the beginning), right after the nearest earlier master book they hold. A book placed before a reader's start book is not added to that reader. Example: master A B C, a new book X inserted as 3rd gives A B X C; readers who started at A or B get X, a reader who started at C does not.
+- **Master remove**: the book disappears from every reader's plan (database cascade); a reader whose start book it was starts at the next book instead. Books added for one reader alone are never touched.
+- **Changes to one reader's plan** (reorder, add, remove) never touch the master plan or other readers. **Reordering the master plan does not reorder readers' plans.**
+- A reader who moves to another group keeps an old, "detached" plan (shown with a warning, ignored by the demand view); delete it and make a new one.
+- A book counts as **read** when the reader returned any copy of it (`library_borrowings.status = 'returned'`) at or after the season's `starts_at`. The reader's **next** book is the first unread one.
+- **Demand** (`GET /plan/demand?episodeId&lookahead`): per planned book, the readers who have it as their next unread book, the readers who have it among their next `lookahead` unread books (default 3, 1-10), and copies on the shelf / in total. Status `short` = more readers need it soon than the library has copies; `tight` = more than are on the shelf now; otherwise `ok`. Sorted shortages first.
+- Writes need the season to be current (409 otherwise); a closed season's plans stay viewable.
+- Files: `backend/plan-rules.ts` (pure rules, unit tested), `backend/plans.service.ts`, `backend/plans.controller.ts`, `frontend/pages/PlansPage.tsx` (`/reading-club/plans`: group plans + demand tabs), `GroupPlanPanel.tsx`, `ReaderPlanCard.tsx` (on the reader page), `DemandPanel.tsx`, `PlanBookPicker.tsx` (catalog search through `GET /plan/books`, no catalog permission needed).
+
 ## Permissions
 
 | Code | Gates |
@@ -79,10 +105,12 @@ reading_club_stage_book_entries(       -- per-stage "books read this stage" trac
 | `reading_club.stage_completions.confirm_reward` | Confirm a reward was physically delivered — the same permission gates this action from BOTH this module's own reader page and `library_circulation`'s scan-page hook |
 | `reading_club.dashboard.view` | `GET /dashboard` (groups/stages statistics, including the cross-reader pending-rewards list, item C) |
 | `reading_club.episodes.manage` | `POST /episodes` (start a new episode, closing whatever was current) |
+| `reading_club.plans.view` | View a group's plan, a reader's plan and the book demand view |
+| `reading_club.plans.manage` | Change a group's plan or a reader's plan; search the catalog for plan books |
 
 `GET /episodes`, `GET /episodes/current`, `GET /episodes/:id` are gated by `reading_club.groups.view` (READING_CLUB-D12), not a dedicated read permission — see that decision entry for the reasoning. Per-stage book-entry mutations (add/discard/delete, item D) reuse `reading_club.memberships.update_progress` — see READING_CLUB-D14.
 
-`defaultRolePermissions`: `admin` gets all 11 (including `episodes.manage`). `library_assistant` (the platform's own mapping of "the librarian", per `docs/LIBRARY_MODULE_REQUIREMENTS.md` §1) also gets all 11 by default — the librarian requirement explicitly wants them defining groups/stages/episodes themselves, unlike `library_circulation`'s own `loan_policy` setting (admin/finance-only by default). `finance`/`reader` get none.
+`defaultRolePermissions`: `admin` gets all of them (including `episodes.manage`, and the two `plans.*` permissions). `library_assistant` (the platform's own mapping of "the librarian", per `docs/LIBRARY_MODULE_REQUIREMENTS.md` §1) also gets all 11 by default — the librarian requirement explicitly wants them defining groups/stages/episodes themselves, unlike `library_circulation`'s own `loan_policy` setting (admin/finance-only by default). `finance`/`reader` get none.
 
 ## Club event notifications (READING_CLUB-D20)
 
@@ -105,6 +133,9 @@ Backend, all under `api/reading-club`, `MustChangePasswordGuard` + the global `J
 - `POST /readers/:studentId/complete-stage`, `GET /readers/:studentId/pending-rewards`, `POST /stage-completions/:completionId/confirm-reward`
 - `GET/POST /readers/:studentId/book-entries`, `PATCH /readers/:studentId/book-entries/:entryId/discard`, `DELETE /readers/:studentId/book-entries/:entryId`
 - `GET /dashboard` (`?episodeId=`) — includes `pendingRewards: PendingRewardWithReader[]` alongside the existing `pendingRewardsCount`
+- `GET /plan/books?search=`, `GET /plan/demand?episodeId&lookahead` — catalog picker, book demand
+- `GET/POST /groups/:groupId/plan`, `PUT /groups/:groupId/plan/order`, `DELETE /groups/:groupId/plan/items/:itemId` (returns `{ removedFromReaders }`) — a group's master plan
+- `GET/POST/DELETE /readers/:studentId/plan`, `POST /readers/:studentId/plan/items`, `PUT /readers/:studentId/plan/order`, `DELETE /readers/:studentId/plan/items/:itemId` — one reader's plan
 
 Frontend, all `access: "authenticated"` under `basePath: "/reading-club"` — no public routes:
 - `/reading-club/dashboard` → `DashboardPage.tsx` (episode switcher + pending-rewards table)
@@ -112,6 +143,7 @@ Frontend, all `access: "authenticated"` under `basePath: "/reading-club"` — no
 - `/reading-club/readers/:studentId` → `ReaderDetailPage.tsx` (completion history with group/stage columns, item B; "books read this stage" card, item D)
 - `/reading-club/groups` → `GroupsListPage.tsx` (also where stages are managed, via `StagesManagerDialog`)
 - `/reading-club/episodes` → `EpisodesPage.tsx` (list episodes, start a new one, delete one via type-to-confirm)
+- `/reading-club/plans` → `PlansPage.tsx` (group plans and book demand, READING_CLUB-D37)
 
 ## Key files
 
@@ -205,6 +237,14 @@ Adds `reading_club_stage_completions.reward_snapshot` (JSONB, backfilled from ex
    `INSERT INTO module_migrations (module_key, filename, checksum) VALUES ('reading_club', '006_add_reward_snapshot_and_presents.sql', '9a2ba8513fd4e3ea58cb96fadfbd02c98da5d0467444764eb62d1190a8e42fbb');`
    (sha256 of the file contents; recompute if the file is ever edited.)
 3. `npx prisma generate` from `apps/api/`. `down/006_add_reward_snapshot_and_presents.sql` drops the table and the column.
+
+### 007 — season reading plans
+
+Adds `reading_club_group_plan_items`, `reading_club_reader_plans`, `reading_club_reader_plan_items`, and registers `reading_club.plans.view` / `reading_club.plans.manage`, granting both to `admin` and `library_assistant` (a module upgrade grants nothing by itself). Idempotent (safe to run twice). Applied automatically when an admin installs or upgrades the module; by hand:
+
+1. `psql $DATABASE_URL -f modules/reading_club/migrations/007_add_reading_plans.sql`
+2. `INSERT INTO module_migrations (module_key, filename, checksum) VALUES ('reading_club', '007_add_reading_plans.sql', '649f16d749ff88f4b58498571f1d30cf8cebfaf0ad89da3fae8dda3730bee75c');` (sha256 of the file; recompute if the file is ever edited)
+3. `npx prisma generate` from `apps/api/` for the three new models. `down/007_add_reading_plans.sql` drops the tables and the role grants (the two permission rows stay, as in other modules).
 
 ### Down migrations (root D48 / D86)
 

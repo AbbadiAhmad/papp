@@ -2,6 +2,7 @@ import type { ModuleRouteEntry } from '../../../apps/web/src/shared/modules/type
 import { DashboardPage } from './pages/DashboardPage';
 import { EpisodesPage } from './pages/EpisodesPage';
 import { GroupsListPage } from './pages/GroupsListPage';
+import { PlansPage } from './pages/PlansPage';
 import { ReaderDetailPage } from './pages/ReaderDetailPage';
 import { ReadersListPage } from './pages/ReadersListPage';
 import { StatisticsPage } from './pages/StatisticsPage';
@@ -18,6 +19,7 @@ export const authenticatedRoutes: ModuleRouteEntry[] = [
   { path: '/reading-club/readers/:studentId', element: <ReaderDetailPage /> },
   { path: '/reading-club/groups', element: <GroupsListPage /> },
   { path: '/reading-club/episodes', element: <EpisodesPage /> },
+  { path: '/reading-club/plans', element: <PlansPage /> },
   { path: '/reading-club/statistics', element: <StatisticsPage /> },
   { path: '/reading-club/settings', element: <SettingsPage /> },
 ];
