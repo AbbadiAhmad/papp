@@ -37,7 +37,8 @@ WORKDIR /repo
 # BackupService (core/backup/) and cli-db.ts's restore path (docs/DECISIONS.md
 # D43 resolution). Alpine's postgresql16-client matches the `db` service's
 # postgres:16-alpine image (docker-compose.yml).
-RUN apk upgrade --no-cache \
+RUN echo "$(cut -d. -f1,2 /etc/alpine-release)/community" >> /etc/apk/repositories \
+    && apk upgrade --no-cache \
     && apk add --no-cache postgresql16-client
 
 COPY --from=build /repo/package.json /repo/package-lock.json* ./
