@@ -7,7 +7,9 @@ import { FinancePage } from './pages/FinancePage';
 import { FinesPage } from './pages/FinesPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { MessagesPage } from './pages/MessagesPage';
+import { MyReservationsPage } from './pages/MyReservationsPage';
 import { ReaderCardsPage } from './pages/ReaderCardsPage';
+import { ReservationsPage } from './pages/ReservationsPage';
 import { ScanPage } from './pages/ScanPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ReaderDetailPage } from './pages/ReaderDetailPage';
@@ -35,6 +37,8 @@ export const authenticatedRoutes: ModuleRouteEntry[] = [
   { path: '/library-circulation/students', element: <Navigate to="/library-circulation/readers" replace /> },
   { path: '/library-circulation/students/:readerId', element: <LegacyReaderRedirect /> },
   { path: '/library-circulation/borrowings', element: <BorrowingsPage /> },
+  { path: '/library-circulation/reservations', element: <ReservationsPage /> },
+  { path: '/library-circulation/my-reservations', element: <MyReservationsPage /> },
   { path: '/library-circulation/fines', element: <FinesPage /> },
   { path: '/library-circulation/finance', element: <FinancePage /> },
   { path: '/library-circulation/books/:bookId/history', element: <BookHistoryPage /> },

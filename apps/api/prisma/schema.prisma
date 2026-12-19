@@ -1234,3 +1234,24 @@ model ReadingClubReaderPlanItem {
   @@index([masterItemId])
   @@map("reading_club_reader_plan_items")
 }
+
+/// A reader's place in the queue for a book (migration 008, LIBRARY_CIRCULATION-D60). `copyId` is the copy held for a `ready` reservation.
+model LibraryReservation {
+  id            String    @id @default(uuid()) @db.Uuid
+  bookId        String    @map("book_id") @db.Uuid
+  studentId     String    @map("student_id") @db.Uuid
+  status        String    @default("waiting")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  copyId        String?   @map("copy_id") @db.Uuid
+  readyAt       DateTime? @map("ready_at")
+  holdExpiresAt DateTime? @map("hold_expires_at")
+  closedAt      DateTime? @map("closed_at")
+  closedBy      String?   @map("closed_by") @db.Uuid
+  borrowingId   String?   @map("borrowing_id") @db.Uuid
+
+  @@index([bookId, status, createdAt, id])
+  @@index([studentId, status])
+  @@map("library_reservations")
+}
+

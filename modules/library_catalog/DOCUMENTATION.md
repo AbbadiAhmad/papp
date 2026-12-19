@@ -280,3 +280,7 @@ VALUES ('library_catalog', '007_add_page_count.sql', '1d5a66c77d4d2ccda4ef3c3036
 ## Excel files (1.6.7, root D126)
 
 Books / print-codes exports and the books import use `backend/xlsx-io.ts` (`write-excel-file` + `read-excel-file`). It is an identical copy of `apps/api/src/common/excel/xlsx-io.ts`; edit the core file and copy it over all three module copies (a core test fails otherwise).
+
+## Reservation panel (1.6.11, LIBRARY_CATALOG-D44)
+
+The book page shows `BookReservationPanel.tsx` when `library_circulation` is installed: readers (`library_circulation.reservations.own`) see shelf copies, can reserve and see their place and expected return date; staff (`.manage`) see the book's queue. It only calls `/api/library-circulation/reservations/*`; the queue rules live in `library_circulation` (LIBRARY_CIRCULATION-D60). A copy held for a reader has the catalog copy status `reserved`.
