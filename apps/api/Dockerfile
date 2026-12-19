@@ -2,7 +2,7 @@
 # Build context is the monorepo root (see docker-compose.yml: context: .), because npm
 # workspaces need the root package.json/package-lock.json + sibling packages present.
 
-FROM node:22-alpine AS base
+FROM node:22-alpine3.22 AS base
 WORKDIR /repo
 
 # ---- deps: install the full workspace so npm can hoist/link correctly ----
@@ -29,7 +29,7 @@ RUN npm run --workspace=@papp/api prisma:generate
 RUN npm run build --workspace=@papp/api
 
 # ---- runtime: only what's needed to run the compiled server ----
-FROM node:22-alpine AS runtime
+FROM node:22-alpine3.22 AS runtime
 ENV NODE_ENV=production
 WORKDIR /repo
 
@@ -37,8 +37,7 @@ WORKDIR /repo
 # BackupService (core/backup/) and cli-db.ts's restore path (docs/DECISIONS.md
 # D43 resolution). Alpine's postgresql16-client matches the `db` service's
 # postgres:16-alpine image (docker-compose.yml).
-RUN echo "https://dl-cdn.alpinelinux.org/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/community" >> /etc/apk/repositories \
-    && apk upgrade --no-cache \
+RUN apk upgrade --no-cache \
     && apk add --no-cache postgresql16-client
 
 COPY --from=build /repo/package.json /repo/package-lock.json* ./
